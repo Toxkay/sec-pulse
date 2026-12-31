@@ -16,15 +16,21 @@ class Settings:
     discord_webhook_cves: str
     discord_webhook_podcasts: str
     discord_webhook_videos: str
+    discord_webhook_tools: str
+    discord_webhook_digest: str
     groq_api_key: str
     groq_model: str
     gemini_api_key: str
     gemini_model: str
     summary_language: str
     min_relevance_score: int
+    ping_on_critical: bool
     poll_interval_minutes: int
     db_path: Path
     max_items_per_feed: int
+    notion_token: str
+    notion_database_id: str
+    notion_min_score: int
     sources: dict[str, Any] = field(default_factory=dict)
 
     def webhook_for(self, category: str) -> str:
@@ -33,6 +39,8 @@ class Settings:
             "cve": self.discord_webhook_cves,
             "podcast": self.discord_webhook_podcasts,
             "video": self.discord_webhook_videos,
+            "tool": self.discord_webhook_tools or self.discord_webhook_news,
+            "digest": self.discord_webhook_digest or self.discord_webhook_news,
         }
         return mapping.get(category) or self.discord_webhook_default
 
@@ -54,14 +62,20 @@ def load_settings(base_dir: Path | None = None) -> Settings:
         discord_webhook_cves=os.getenv("DISCORD_WEBHOOK_CVES", "").strip(),
         discord_webhook_podcasts=os.getenv("DISCORD_WEBHOOK_PODCASTS", "").strip(),
         discord_webhook_videos=os.getenv("DISCORD_WEBHOOK_VIDEOS", "").strip(),
+        discord_webhook_tools=os.getenv("DISCORD_WEBHOOK_TOOLS", "").strip(),
+        discord_webhook_digest=os.getenv("DISCORD_WEBHOOK_DIGEST", "").strip(),
         groq_api_key=os.getenv("GROQ_API_KEY", "").strip(),
         groq_model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b").strip(),
         gemini_api_key=os.getenv("GEMINI_API_KEY", "").strip(),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip(),
-        summary_language=os.getenv("SUMMARY_LANGUAGE", "ar").strip().lower(),
+        summary_language=os.getenv("SUMMARY_LANGUAGE", "en").strip().lower(),
         min_relevance_score=int(os.getenv("MIN_RELEVANCE_SCORE", "6")),
+        ping_on_critical=os.getenv("PING_ON_CRITICAL", "true").strip().lower() in ("1", "true", "yes"),
         poll_interval_minutes=int(os.getenv("POLL_INTERVAL_MINUTES", "10")),
         db_path=db_path,
         max_items_per_feed=int(os.getenv("MAX_ITEMS_PER_FEED", "3")),
+        notion_token=os.getenv("NOTION_TOKEN", "").strip(),
+        notion_database_id=os.getenv("NOTION_DATABASE_ID", "").strip(),
+        notion_min_score=int(os.getenv("NOTION_MIN_SCORE", "8")),
         sources=sources,
     )

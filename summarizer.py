@@ -3,11 +3,12 @@ from __future__ import annotations
 import json
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import httpx
 
 from fetcher import FeedItem, fetch_youtube_transcript
+from storage import extract_cves
 
 logger = logging.getLogger("sec-pulse.summarizer")
 
@@ -19,6 +20,9 @@ class AnalysisResult:
     topic: str
     summary: str
     why_it_matters: str
+    cves: list[str] = field(default_factory=list)
+    affected: str = ""
+    mitre: list[str] = field(default_factory=list)
 
 
 class Summarizer:
@@ -27,7 +31,7 @@ class Summarizer:
         api_key: str,
         model: str,
         interests: list[str],
-        language: str = "ar",
+        language: str = "en",
         min_score: int = 6,
         groq_api_key: str = "",
         groq_model: str = "openai/gpt-oss-120b",
@@ -74,7 +78,7 @@ class Summarizer:
             "Write `summary` and `why_it_matters` in clear, concise Egyptian/Modern Standard Arabic, "
             "keeping technical cybersecurity terms (e.g., RCE, CVE, APT, Red Team, OSINT, Cloud) in English."
             if self.language == "ar"
-            else "Write `summary` and `why_it_matters` in clear, concise English."
+            else "Write `summary` and `why_it_matters` in crisp, technical English."
         )
 
         return f"""You are a senior cybersecurity intelligence analyst filtering items for a specialist.
@@ -88,17 +92,22 @@ Item metadata:
 
 Task:
 1. Rate relevance & importance from 1 to 10 based on the user's focus areas.
-   - 8-10: Active zero-day/CVE exploitation, major APT/national security incident, high-value red team/pentest/OSINT/cloud research, or curated podcast/video episode.
-   - 5-7: Useful security news or tool release.
+   - 9-10: Active zero-day/CVE exploitation, critical RCE/auth bypass, major APT/nation-state breach, or breakthrough red team technique.
+   - 7-8: High-value security research, major data breach/ransomware, notable new offensive/OSINT tool, or curated podcast/briefing.
+   - 5-6: Useful security news or routine tool update.
    - 1-4: Marketing fluff, generic press release, sponsored content, or unrelated.
 2. Pick a SPECIFIC topic label from these cybersecurity domains (combine 2 with ` / ` if relevant, e.g. "Data Breach / Cloud Security" or "Red Teaming / Active Directory" — never use vague labels like "News" or "General"):
-   - Red Teaming, Pentesting, Active Directory, OSINT, Cloud Security, CVE / Zero-Day, Exploit / PoC, Data Breach, Ransomware, APT / Nation-State, Malware / C2, Cryptography, AppSec / Web, Supply Chain, DFIR, AI Security, Network / Infra, National Security, Infosec Briefing.
+   - Red Teaming, Pentesting, Active Directory, OSINT, Cloud Security, CVE / Zero-Day, Exploit / PoC, Data Breach, Ransomware, APT / Nation-State, Malware / C2, Cryptography, AppSec / Web, Supply Chain, DFIR, AI Security, Network / Infra, National Security, Infosec Briefing, Security Tool.
 3. {lang_instruction}
-4. `summary`: 3 clear, informative bullet points separated by newlines (`\n`), each starting with `• ` (around 350-550 chars total) covering what happened, technical details (CVE/technique/tool if any), and scope/impact.
+4. `summary`: 3 clear, informative bullet points separated by newlines (`\\n`), each starting with `• ` (around 350-550 chars total) covering what happened, technical details (CVE/technique/tool if any), and scope/impact.
 5. `why_it_matters`: 1 sharp sentence explaining practical takeaway for a red teamer / security practitioner (max 180 chars).
+6. Extract technical metadata if explicitly mentioned (otherwise return empty list / empty string):
+   - `cves`: list of CVE IDs (e.g. ["CVE-2026-12345"])
+   - `affected`: short string of affected products/platforms (e.g. "VMware vCenter, ESXi") or ""
+   - `mitre`: up to 3 relevant MITRE ATT&CK technique IDs + short name if applicable (e.g. ["T1190 - Exploit Public-Facing App", "T1059 - Command & Scripting"]) or []
 
 Return ONLY valid JSON with keys:
-{{"score": int, "topic": str, "summary": str, "why_it_matters": str}}
+{{"score": int, "topic": str, "summary": str, "why_it_matters": str, "cves": [str], "affected": str, "mitre": [str]}}
 """
 
     def _parse_ai_json(self, raw_text: str, item: FeedItem, content: str) -> AnalysisResult:
@@ -106,16 +115,26 @@ Return ONLY valid JSON with keys:
         score = max(1, min(10, int(data.get("score", 5))))
         should_notify = item.always_notify or (score >= self.min_score)
 
+        # Merge AI-extracted CVEs with regex-detected CVEs so none are missed
+        ai_cves = [str(c).upper().strip() for c in (data.get("cves") or []) if str(c).strip()]
+        regex_cves = extract_cves(f"{item.title} {content[:1200]}")
+        cves = sorted(set(ai_cves + regex_cves))[:6]
+
+        mitre_raw = data.get("mitre") or []
+        mitre = [str(m).strip()[:60] for m in mitre_raw if str(m).strip()][:3]
+
         return AnalysisResult(
             should_notify=should_notify,
             score=score,
             topic=str(data.get("topic") or item.category.upper())[:60],
             summary=str(data.get("summary") or content[:300])[:900],
             why_it_matters=str(data.get("why_it_matters") or "")[:300],
+            cves=cves,
+            affected=str(data.get("affected") or "")[:180],
+            mitre=mitre,
         )
 
-    def _groq_analyze(self, item: FeedItem, content: str) -> AnalysisResult:
-        prompt = self._build_prompt(item, content)
+    def _call_groq_json(self, prompt: str) -> str:
         for attempt in range(4):
             resp = httpx.post(
                 "https://api.groq.com/openai/v1/chat/completions",
@@ -129,7 +148,7 @@ Return ONLY valid JSON with keys:
                     "response_format": {"type": "json_object"},
                     "temperature": 0.2,
                 },
-                timeout=30.0,
+                timeout=35.0,
             )
             if resp.status_code == 429 and attempt < 3:
                 retry_after = float(resp.headers.get("retry-after", 4.0 * (attempt + 1)))
@@ -139,8 +158,12 @@ Return ONLY valid JSON with keys:
             resp.raise_for_status()
             raw_text = resp.json()["choices"][0]["message"]["content"]
             time.sleep(1.0)
-            return self._parse_ai_json(raw_text, item, content)
+            return raw_text
         raise RuntimeError("Groq rate limit persisted after retries")
+
+    def _groq_analyze(self, item: FeedItem, content: str) -> AnalysisResult:
+        raw_text = self._call_groq_json(self._build_prompt(item, content))
+        return self._parse_ai_json(raw_text, item, content)
 
     def _gemini_analyze(self, item: FeedItem, content: str) -> AnalysisResult:
         from google.genai import types
@@ -156,6 +179,59 @@ Return ONLY valid JSON with keys:
         )
         return self._parse_ai_json(response.text, item, content)
 
+    def generate_weekly_digest(self, items: list[dict]) -> dict:
+        """Synthesizes a Top-5/7 Weekly Executive Security Brief from recent notified items."""
+        if not items:
+            return {
+                "headline": "Weekly Cyber Intel Digest",
+                "executive_summary": "No high-priority security alerts were recorded this week.",
+                "top_stories": [],
+            }
+
+        condensed = "\n".join(
+            f"- [{it['score']}/10 | {it['topic']}] {it['title']} ({it['source_name']}) -> {it['url']}"
+            for it in items[:30]
+        )
+
+        prompt = f"""You are a Chief Threat Intelligence Officer preparing a concise Weekly TL;DR Security Digest.
+
+Items from the past 7 days:
+{condensed}
+
+Create a crisp executive weekly brief in English:
+1. `headline`: Catchy, professional title for this week's security landscape (max 90 chars).
+2. `executive_summary`: 2-3 sentences capturing the biggest themes of the week (max 350 chars).
+3. `top_stories`: Pick the TOP 6 most impactful items across different domains (CVEs/Zero-days, Red Team/Pentest, Cloud, OSINT/NatSec, Tools/Briefings). Each item has:
+   - `topic`: short domain label
+   - `title`: concise title
+   - `url`: exact URL from the list above
+   - `takeaway`: 1 punchy sentence (max 140 chars)
+
+Return ONLY valid JSON:
+{{"headline": str, "executive_summary": str, "top_stories": [{{"topic": str, "title": str, "url": str, "takeaway": str}}]}}
+"""
+        if self.groq_api_key:
+            raw = self._call_groq_json(prompt)
+            return json.loads(raw)
+        if self._client is not None:
+            from google.genai import types
+
+            resp = self._client.models.generate_content(
+                model=self.model,
+                contents=prompt,
+                config=types.GenerateContentConfig(response_mime_type="application/json", temperature=0.2),
+            )
+            return json.loads(resp.text)
+
+        return {
+            "headline": "Weekly Cyber Intel Digest",
+            "executive_summary": f"Top {min(6, len(items))} security items from the past 7 days.",
+            "top_stories": [
+                {"topic": it["topic"], "title": it["title"], "url": it["url"], "takeaway": it["summary"][:140]}
+                for it in items[:6]
+            ],
+        }
+
     def _keyword_fallback(self, item: FeedItem, content: str) -> AnalysisResult:
         haystack = f"{item.title} {content} {' '.join(item.tags)}".lower()
         matched = [kw for kw in self.interests if kw.lower() in haystack]
@@ -167,10 +243,12 @@ Return ONLY valid JSON with keys:
             snippet += "..."
 
         topic = matched[0].title() if matched else item.category.upper()
+        cves = extract_cves(f"{item.title} {content[:1200]}")
         return AnalysisResult(
             should_notify=should_notify,
             score=score,
             topic=topic,
             summary=snippet or "New item published — click the title to view full details.",
             why_it_matters="",
+            cves=cves,
         )

@@ -1,0 +1,46 @@
+name: Sec-Pulse Weekly Digest
+
+on:
+  schedule:
+    # Every Sunday at 08:00 UTC (10:00 AM Cairo)
+    - cron: "0 8 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  weekly-digest:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore seen items database
+        uses: actions/cache/restore@v4
+        with:
+          path: data/seen_items.db
+          key: sec-pulse-digest-${{ github.run_id }}
+          restore-keys: |
+            sec-pulse-db-
+
+      - name: Generate and send Weekly Intel Digest
+        env:
+          DISCORD_WEBHOOK_DEFAULT: ${{ secrets.DISCORD_WEBHOOK_DEFAULT }}
+          DISCORD_WEBHOOK_NEWS: ${{ secrets.DISCORD_WEBHOOK_NEWS }}
+          DISCORD_WEBHOOK_DIGEST: ${{ secrets.DISCORD_WEBHOOK_DIGEST }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GROQ_MODEL: openai/gpt-oss-120b
+          SUMMARY_LANGUAGE: en
+          DB_PATH: data/seen_items.db
+        run: python main.py --digest

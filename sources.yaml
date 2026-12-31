@@ -271,3 +271,21 @@ youtube:
     channel_id: UCJ6q9Ie29ajGqKApbLqfBOg
     always_notify: true
     tags: [exploit, cloud, red-teaming]
+
+# ==========================================
+# 5. GITHUB RED TEAM TOOL & CVE POC RADAR
+# ==========================================
+github_radar:
+  enabled: true
+  min_stars: 25
+  lookback_days: 7
+  max_per_query: 3
+  queries:
+    - query: "topic:red-team"
+      tags: [red-teaming, tool]
+    - query: "topic:osint"
+      tags: [osint, tool]
+    - query: "topic:pentesting"
+      tags: [pentesting, tool]
+    - query: "CVE-2026 in:name,description"
+      tags: [cves, exploit, poc]

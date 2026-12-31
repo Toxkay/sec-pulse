@@ -16,10 +16,13 @@ CATEGORY_STYLE = {
     "news": {"color": 0x3498DB, "emoji": "📰", "bot_name": "Sec-Pulse • Intel"},
     "podcast": {"color": 0x2ECC71, "emoji": "🎙️", "bot_name": "Sec-Pulse • Podcasts"},
     "video": {"color": 0x9B59B6, "emoji": "🎥", "bot_name": "Sec-Pulse • YouTube"},
+    "tool": {"color": 0xF39C12, "emoji": "🛠️", "bot_name": "Sec-Pulse • Tools"},
 }
 
 
 def _priority_badge(score: int) -> str:
+    if score >= 9:
+        return f"🚨 {score}/10 (CRITICAL)"
     if score >= 8:
         return f"🔴 {score}/10 (High)"
     if score >= 6:
@@ -27,15 +30,21 @@ def _priority_badge(score: int) -> str:
     return f"🟢 {score}/10 (Info)"
 
 
-def build_discord_payload(item: FeedItem, analysis: AnalysisResult) -> dict:
+def build_discord_payload(
+    item: FeedItem,
+    analysis: AnalysisResult,
+    ping_on_critical: bool = True,
+) -> dict:
     style = CATEGORY_STYLE.get(
         item.category, {"color": 0x95A5A6, "emoji": "🔔", "bot_name": "Sec-Pulse"}
     )
-    title = f"{style['emoji']} {item.title}"[:256]
+    is_critical = analysis.score >= 9
+    color = 0xE74C3C if is_critical else style["color"]
+    emoji = "🚨" if is_critical else style["emoji"]
+    title = f"{emoji} {item.title}"[:256]
 
     parts: list[str] = []
     if analysis.summary:
-        # Ensure each bullet starts on a fresh line for clean RTL reading
         formatted_summary = analysis.summary.strip().replace(" • ", "\n• ")
         parts.append(formatted_summary)
     if analysis.why_it_matters:
@@ -47,34 +56,84 @@ def build_discord_payload(item: FeedItem, analysis: AnalysisResult) -> dict:
         {"name": "⚡ Priority", "value": _priority_badge(analysis.score), "inline": True},
     ]
 
+    if analysis.affected:
+        fields.append(
+            {"name": "🎯 Affected", "value": analysis.affected[:300], "inline": True}
+        )
+
+    if analysis.cves:
+        cve_links = " • ".join(
+            f"[{c}](https://nvd.nist.gov/vuln/detail/{c})" for c in analysis.cves[:5]
+        )
+        fields.append({"name": "🛡️ CVEs", "value": cve_links[:1024], "inline": False})
+
+    if analysis.mitre:
+        mitre_text = " • ".join(f"`{m}`" for m in analysis.mitre[:3])
+        fields.append(
+            {"name": "⚔️ MITRE ATT&CK", "value": mitre_text[:1024], "inline": False}
+        )
+
     embed = {
         "author": {"name": item.source_name[:256]},
         "title": title,
         "url": item.url or None,
         "description": description,
-        "color": style["color"],
+        "color": color,
         "fields": fields,
         "footer": {"text": f"Sec-Pulse • {item.category.upper()}"},
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
-    return {
+    payload: dict = {
         "username": style["bot_name"],
+        "embeds": [embed],
+    }
+    if is_critical and ping_on_critical:
+        payload["content"] = "🚨 **CRITICAL INTEL ALERT** — @here"
+
+    return payload
+
+
+def build_digest_payload(digest: dict, total_items: int) -> dict:
+    headline = str(digest.get("headline") or "Weekly Cyber Intel Digest")[:240]
+    exec_summary = str(digest.get("executive_summary") or "")[:1000]
+    stories = digest.get("top_stories") or []
+
+    fields: list[dict] = []
+    for idx, st in enumerate(stories[:7], start=1):
+        topic = str(st.get("topic") or "Intel")[:50]
+        title = str(st.get("title") or "Untitled")[:180]
+        url = str(st.get("url") or "").strip()
+        takeaway = str(st.get("takeaway") or "")[:250]
+        link_line = f"[{title}]({url})" if url else f"**{title}**"
+        fields.append(
+            {
+                "name": f"{idx}. `{topic}`",
+                "value": f"{link_line}\n{takeaway}"[:1024],
+                "inline": False,
+            }
+        )
+
+    embed = {
+        "author": {"name": f"Sec-Pulse Weekly Brief • {total_items} alerts analyzed"},
+        "title": f"📊 {headline}",
+        "description": exec_summary,
+        "color": 0xF1C40F,  # Gold
+        "fields": fields,
+        "footer": {"text": "Sec-Pulse • WEEKLY DIGEST"},
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+    return {
+        "username": "Sec-Pulse • Weekly Brief",
         "embeds": [embed],
     }
 
 
-async def send_discord_notification(
-    client: httpx.AsyncClient,
-    webhook_url: str,
-    item: FeedItem,
-    analysis: AnalysisResult,
-) -> bool:
+async def _post_webhook(client: httpx.AsyncClient, webhook_url: str, payload: dict, label: str) -> bool:
     if not webhook_url or "YOUR_WEBHOOK_ID" in webhook_url:
-        logger.error("Discord webhook URL is not configured for category '%s'.", item.category)
+        logger.error("Discord webhook URL is not configured for '%s'.", label)
         return False
-
-    payload = build_discord_payload(item, analysis)
 
     for attempt in range(3):
         try:
@@ -89,7 +148,7 @@ async def send_discord_notification(
             logger.warning(
                 "Discord webhook returned %s for '%s': %s",
                 resp.status_code,
-                item.title,
+                label,
                 resp.text[:200],
             )
             return False
@@ -98,3 +157,24 @@ async def send_discord_notification(
             await asyncio.sleep(1.5)
 
     return False
+
+
+async def send_discord_notification(
+    client: httpx.AsyncClient,
+    webhook_url: str,
+    item: FeedItem,
+    analysis: AnalysisResult,
+    ping_on_critical: bool = True,
+) -> bool:
+    payload = build_discord_payload(item, analysis, ping_on_critical=ping_on_critical)
+    return await _post_webhook(client, webhook_url, payload, item.title)
+
+
+async def send_weekly_digest(
+    client: httpx.AsyncClient,
+    webhook_url: str,
+    digest: dict,
+    total_items: int,
+) -> bool:
+    payload = build_digest_payload(digest, total_items)
+    return await _post_webhook(client, webhook_url, payload, "weekly-digest")

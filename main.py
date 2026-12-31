@@ -9,7 +9,8 @@ import httpx
 
 from config import Settings, load_settings
 from fetcher import fetch_all_items
-from notifier import send_discord_notification
+from notifier import send_discord_notification, send_weekly_digest
+from notion_sync import save_to_notion
 from storage import SeenStore
 from summarizer import Summarizer
 
@@ -39,7 +40,7 @@ async def run_cycle(
 
     if seed_only:
         for item in new_items:
-            store.mark_seen(item.item_key, item.title, item.source_name, item.category)
+            store.mark_seen(item.item_key, item.title, item.source_name, item.category, item.content)
         logger.info("Seeded %d existing items into %s (no notifications sent).", len(new_items), settings.db_path)
         return 0
 
@@ -49,38 +50,90 @@ async def run_cycle(
             if test_limit is not None and sent_count >= test_limit:
                 break
 
+            # Cross-source CVE & story deduplication
+            dup_reason = store.is_duplicate_story(item.title, item.content, item.category)
+            if dup_reason:
+                logger.info("Deduplicated (%s): %s", dup_reason, item.title)
+                if not dry_run:
+                    store.mark_seen(item.item_key, item.title, item.source_name, item.category, item.content)
+                continue
+
             analysis = await asyncio.to_thread(summarizer.analyze, item)
 
             if not analysis.should_notify:
                 logger.info("Skipped (score %d/%d): %s", analysis.score, settings.min_relevance_score, item.title)
                 if not dry_run:
-                    store.mark_seen(item.item_key, item.title, item.source_name, item.category)
+                    store.mark_seen(item.item_key, item.title, item.source_name, item.category, item.content)
                 continue
 
             if dry_run:
                 logger.info(
-                    "[DRY-RUN] Would notify [%s] (%d/10) %s -> %s",
+                    "[DRY-RUN] Would notify [%s] (%d/10) %s | CVEs=%s | MITRE=%s",
                     item.category,
                     analysis.score,
                     item.title,
-                    analysis.summary[:120],
+                    analysis.cves,
+                    analysis.mitre,
                 )
                 sent_count += 1
                 continue
 
             webhook_url = settings.webhook_for(item.category)
-            ok = await send_discord_notification(client, webhook_url, item, analysis)
+            ok = await send_discord_notification(
+                client,
+                webhook_url,
+                item,
+                analysis,
+                ping_on_critical=settings.ping_on_critical,
+            )
             if ok:
-                store.mark_seen(item.item_key, item.title, item.source_name, item.category)
+                store.mark_seen(item.item_key, item.title, item.source_name, item.category, item.content)
+                store.record_notified(
+                    item_key=item.item_key,
+                    title=item.title,
+                    url=item.url,
+                    source_name=item.source_name,
+                    category=item.category,
+                    topic=analysis.topic,
+                    score=analysis.score,
+                    summary=analysis.summary,
+                )
                 sent_count += 1
                 logger.info("Notified [%s] (%d/10): %s", item.category, analysis.score, item.title)
-                # Polite pause to stay well under Discord's webhook rate limit
+
+                # Optional: Auto-save high-value write-ups (8+/10) to Notion Knowledge Base
+                if (
+                    settings.notion_token
+                    and settings.notion_database_id
+                    and analysis.score >= settings.notion_min_score
+                ):
+                    await save_to_notion(
+                        client,
+                        settings.notion_token,
+                        settings.notion_database_id,
+                        item,
+                        analysis,
+                    )
+
                 await asyncio.sleep(1.0)
             else:
                 logger.warning("Failed to notify for: %s (will retry next cycle)", item.title)
 
     logger.info("Cycle complete. Sent %d notifications.", sent_count)
     return sent_count
+
+
+async def run_digest(settings: Settings, store: SeenStore, summarizer: Summarizer, days: int = 7) -> None:
+    items = store.recent_notified(days=days, limit=40)
+    logger.info("Building weekly digest from %d notified items (last %d days)...", len(items), days)
+    digest = await asyncio.to_thread(summarizer.generate_weekly_digest, items)
+    async with httpx.AsyncClient(timeout=httpx.Timeout(15.0)) as client:
+        webhook_url = settings.webhook_for("digest")
+        ok = await send_weekly_digest(client, webhook_url, digest, total_items=len(items))
+        if ok:
+            logger.info("Weekly digest sent to Discord!")
+        else:
+            logger.error("Failed to send weekly digest.")
 
 
 async def main_async(args: argparse.Namespace) -> None:
@@ -101,7 +154,10 @@ async def main_async(args: argparse.Namespace) -> None:
         logger.warning("No AI API key set — running in keyword-filter mode (no AI summaries).")
 
     try:
-        # First-run protection: seed existing items so Discord isn't flooded with old news
+        if args.digest:
+            await run_digest(settings, store, summarizer, days=7)
+            return
+
         if args.seed or (store.count() == 0 and not args.dry_run and not args.test and not args.no_seed):
             logger.info("First run detected — seeding existing items so you only get NEW alerts from now on.")
             await run_cycle(settings, store, summarizer, seed_only=True)
@@ -135,6 +191,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--seed", action="store_true", help="Mark all current items as seen without sending notifications")
     parser.add_argument("--no-seed", action="store_true", help="Disable automatic seeding on first run")
     parser.add_argument("--test", action="store_true", help="Send up to 2 sample notifications immediately to test Discord")
+    parser.add_argument("--digest", action="store_true", help="Generate and send the Weekly TL;DR Intel Digest")
     return parser.parse_args()
 
 
