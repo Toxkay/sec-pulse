@@ -20,8 +20,9 @@ async def save_to_notion(
     database_id: str,
     item: FeedItem,
     analysis: AnalysisResult,
+    route_category: str | None = None,
 ) -> bool:
-    """Saves high-value security write-ups (8+/10) into a Notion Knowledge Base database."""
+    """Saves a Sec-Pulse intel item into the user's Notion 'Sec-Pulse Intel' database."""
     if not token or not database_id:
         return False
 
@@ -53,22 +54,30 @@ async def save_to_notion(
                 "callout": {
                     "icon": {"emoji": "💡"},
                     "rich_text": [
-                        {"type": "text", "text": {"content": f"Why it matters: {analysis.why_it_matters[:1800]}"}}
+                        {
+                            "type": "text",
+                            "text": {"content": f"Takeaway: {analysis.why_it_matters[:1800]}"},
+                        }
                     ],
                 },
             }
         )
 
+    effective_cat = (route_category or item.category).upper()
     properties: dict = {
-        "Title": {"title": [{"text": {"content": item.title[:200]}}]},
-        "Topic": {"select": {"name": analysis.topic.replace(",", " ")[:90]}},
+        "Topic": {"title": [{"text": {"content": item.title[:200]}}]},
+        "Source": {"select": {"name": item.source_name.replace(",", " ")[:90]}},
+        "Category": {"select": {"name": effective_cat}},
         "Score": {"number": analysis.score},
-        "Source": {"rich_text": [{"text": {"content": item.source_name[:120]}}]},
-        "Category": {"select": {"name": item.category.upper()}},
         "Date": {"date": {"start": datetime.now(timezone.utc).strftime("%Y-%m-%d")}},
+        "Action": {"status": {"name": "Captured"}},
     }
     if item.url:
-        properties["URL"] = {"url": item.url}
+        properties["Link"] = {"url": item.url}
+    if analysis.why_it_matters:
+        properties["Takeaway"] = {
+            "rich_text": [{"text": {"content": analysis.why_it_matters[:1800]}}]
+        }
     if analysis.cves:
         properties["CVEs"] = {
             "rich_text": [{"text": {"content": ", ".join(analysis.cves[:8])}}]

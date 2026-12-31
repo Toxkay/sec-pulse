@@ -37,6 +37,13 @@ jobs:
 
       - name: Run Sec-Pulse check
         env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_DEFAULT: ${{ secrets.DISCORD_CHANNEL_NEWS }}
+          DISCORD_CHANNEL_NEWS: ${{ secrets.DISCORD_CHANNEL_NEWS }}
+          DISCORD_CHANNEL_CVES: ${{ secrets.DISCORD_CHANNEL_CVES }}
+          DISCORD_CHANNEL_PODCASTS: ${{ secrets.DISCORD_CHANNEL_PODCASTS }}
+          DISCORD_CHANNEL_VIDEOS: ${{ secrets.DISCORD_CHANNEL_VIDEOS }}
+          DISCORD_CHANNEL_TOOLS: ${{ secrets.DISCORD_CHANNEL_TOOLS }}
           DISCORD_WEBHOOK_DEFAULT: ${{ secrets.DISCORD_WEBHOOK_DEFAULT }}
           DISCORD_WEBHOOK_NEWS: ${{ secrets.DISCORD_WEBHOOK_NEWS }}
           DISCORD_WEBHOOK_CVES: ${{ secrets.DISCORD_WEBHOOK_CVES }}

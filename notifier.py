@@ -94,6 +94,28 @@ def build_discord_payload(
     return payload
 
 
+def _action_buttons() -> list[dict]:
+    return [
+        {
+            "type": 1,  # Action Row
+            "components": [
+                {
+                    "type": 2,  # Button
+                    "style": 2,  # Secondary (Gray)
+                    "label": "✅ Mark Read",
+                    "custom_id": "secpulse:read",
+                },
+                {
+                    "type": 2,  # Button
+                    "style": 1,  # Primary (Blurple)
+                    "label": "🔖 Save to Notion",
+                    "custom_id": "secpulse:notion",
+                },
+            ],
+        }
+    ]
+
+
 def build_digest_payload(digest: dict, total_items: int) -> dict:
     headline = str(digest.get("headline") or "Weekly Cyber Intel Digest")[:240]
     exec_summary = str(digest.get("executive_summary") or "")[:1000]
@@ -159,6 +181,46 @@ async def _post_webhook(client: httpx.AsyncClient, webhook_url: str, payload: di
     return False
 
 
+async def _post_bot_message(
+    client: httpx.AsyncClient,
+    bot_token: str,
+    channel_id: str,
+    payload: dict,
+    label: str,
+    with_buttons: bool = True,
+) -> bool:
+    url = f"https://discord.com/api/v10/channels/{channel_id}/messages"
+    headers = {
+        "Authorization": f"Bot {bot_token}",
+        "Content-Type": "application/json",
+    }
+    bot_payload = {k: v for k, v in payload.items() if k != "username"}
+    if with_buttons:
+        bot_payload["components"] = _action_buttons()
+
+    for attempt in range(3):
+        try:
+            resp = await client.post(url, headers=headers, json=bot_payload)
+            if resp.status_code in (200, 201):
+                return True
+            if resp.status_code == 429:
+                retry_after = float(resp.json().get("retry_after", 2.0))
+                logger.info("Discord Bot rate limited; sleeping %.2fs", retry_after)
+                await asyncio.sleep(retry_after + 0.5)
+                continue
+            logger.warning(
+                "Discord Bot API returned %s for '%s': %s",
+                resp.status_code,
+                label,
+                resp.text[:200],
+            )
+            return False
+        except Exception as exc:
+            logger.warning("Discord Bot send error (attempt %d): %s", attempt + 1, exc)
+            await asyncio.sleep(1.5)
+    return False
+
+
 async def send_discord_notification(
     client: httpx.AsyncClient,
     webhook_url: str,
@@ -166,6 +228,8 @@ async def send_discord_notification(
     analysis: AnalysisResult,
     ping_on_critical: bool = True,
     route_category: str | None = None,
+    bot_token: str = "",
+    channel_id: str = "",
 ) -> bool:
     payload = build_discord_payload(
         item,
@@ -173,6 +237,8 @@ async def send_discord_notification(
         ping_on_critical=ping_on_critical,
         route_category=route_category,
     )
+    if bot_token and channel_id:
+        return await _post_bot_message(client, bot_token, channel_id, payload, item.title, with_buttons=True)
     return await _post_webhook(client, webhook_url, payload, item.title)
 
 
@@ -181,6 +247,10 @@ async def send_weekly_digest(
     webhook_url: str,
     digest: dict,
     total_items: int,
+    bot_token: str = "",
+    channel_id: str = "",
 ) -> bool:
     payload = build_digest_payload(digest, total_items)
+    if bot_token and channel_id:
+        return await _post_bot_message(client, bot_token, channel_id, payload, "weekly-digest", with_buttons=False)
     return await _post_webhook(client, webhook_url, payload, "weekly-digest")

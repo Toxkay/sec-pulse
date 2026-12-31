@@ -88,6 +88,7 @@ async def run_cycle(
                 route_category = "cve"
 
             webhook_url = settings.webhook_for(route_category)
+            channel_id = settings.channel_for(route_category)
             ok = await send_discord_notification(
                 client,
                 webhook_url,
@@ -95,6 +96,8 @@ async def run_cycle(
                 analysis,
                 ping_on_critical=settings.ping_on_critical,
                 route_category=route_category,
+                bot_token=settings.discord_bot_token,
+                channel_id=channel_id,
             )
             if ok:
                 store.mark_seen(item.item_key, item.title, item.source_name, item.category, item.content)
@@ -139,7 +142,15 @@ async def run_digest(settings: Settings, store: SeenStore, summarizer: Summarize
     digest = await asyncio.to_thread(summarizer.generate_weekly_digest, items)
     async with httpx.AsyncClient(timeout=httpx.Timeout(15.0)) as client:
         webhook_url = settings.webhook_for("digest")
-        ok = await send_weekly_digest(client, webhook_url, digest, total_items=len(items))
+        channel_id = settings.channel_for("digest")
+        ok = await send_weekly_digest(
+            client,
+            webhook_url,
+            digest,
+            total_items=len(items),
+            bot_token=settings.discord_bot_token,
+            channel_id=channel_id,
+        )
         if ok:
             logger.info("Weekly digest sent to Discord!")
         else:

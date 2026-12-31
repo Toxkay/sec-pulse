@@ -11,6 +11,14 @@ from dotenv import load_dotenv
 
 @dataclass
 class Settings:
+    discord_bot_token: str
+    discord_channel_default: str
+    discord_channel_news: str
+    discord_channel_cves: str
+    discord_channel_podcasts: str
+    discord_channel_videos: str
+    discord_channel_tools: str
+    discord_channel_digest: str
     discord_webhook_default: str
     discord_webhook_news: str
     discord_webhook_cves: str
@@ -32,6 +40,17 @@ class Settings:
     notion_database_id: str
     notion_min_score: int
     sources: dict[str, Any] = field(default_factory=dict)
+
+    def channel_for(self, category: str) -> str:
+        mapping = {
+            "news": self.discord_channel_news,
+            "cve": self.discord_channel_cves,
+            "podcast": self.discord_channel_podcasts,
+            "video": self.discord_channel_videos,
+            "tool": self.discord_channel_tools or self.discord_channel_news,
+            "digest": self.discord_channel_digest or self.discord_channel_news,
+        }
+        return mapping.get(category) or self.discord_channel_default
 
     def webhook_for(self, category: str) -> str:
         mapping = {
@@ -57,6 +76,14 @@ def load_settings(base_dir: Path | None = None) -> Settings:
     db_path = Path(db_rel) if Path(db_rel).is_absolute() else root / db_rel
 
     return Settings(
+        discord_bot_token=os.getenv("DISCORD_BOT_TOKEN", "").strip(),
+        discord_channel_default=os.getenv("DISCORD_CHANNEL_DEFAULT", "").strip(),
+        discord_channel_news=os.getenv("DISCORD_CHANNEL_NEWS", "").strip(),
+        discord_channel_cves=os.getenv("DISCORD_CHANNEL_CVES", "").strip(),
+        discord_channel_podcasts=os.getenv("DISCORD_CHANNEL_PODCASTS", "").strip(),
+        discord_channel_videos=os.getenv("DISCORD_CHANNEL_VIDEOS", "").strip(),
+        discord_channel_tools=os.getenv("DISCORD_CHANNEL_TOOLS", "").strip(),
+        discord_channel_digest=os.getenv("DISCORD_CHANNEL_DIGEST", "").strip(),
         discord_webhook_default=os.getenv("DISCORD_WEBHOOK_DEFAULT", "").strip(),
         discord_webhook_news=os.getenv("DISCORD_WEBHOOK_NEWS", "").strip(),
         discord_webhook_cves=os.getenv("DISCORD_WEBHOOK_CVES", "").strip(),
