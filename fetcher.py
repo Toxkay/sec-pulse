@@ -79,17 +79,18 @@ async def _fetch_rss(
     limit: int,
 ) -> list[FeedItem]:
     resp = None
-    for attempt in range(2):
+    max_attempts = 4 if category == "video" else 2
+    for attempt in range(max_attempts):
         try:
             resp = await client.get(url, follow_redirects=True)
-            if resp.status_code == 503 and attempt == 0:
-                await asyncio.sleep(1.5)
+            if resp.status_code == 503 and attempt < max_attempts - 1:
+                await asyncio.sleep(2.0 * (attempt + 1))
                 continue
             resp.raise_for_status()
             break
         except Exception as exc:
-            if attempt == 0:
-                await asyncio.sleep(1.0)
+            if attempt < max_attempts - 1:
+                await asyncio.sleep(1.5 * (attempt + 1))
                 continue
             logger.warning("Failed to fetch %s (%s): %s", source_name, url, exc)
             return []

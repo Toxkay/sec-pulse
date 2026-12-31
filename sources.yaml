@@ -118,10 +118,6 @@ news:
     url: https://citizenlab.ca/feed/
     tags: [osint, national-security, apt]
 
-  - name: Schneier on Security
-    url: https://www.schneier.com/feed/atom/
-    tags: [national-security, news]
-
   - name: Exploit-DB
     url: https://www.exploit-db.com/rss.xml
     tags: [cves, exploit, pentesting]
