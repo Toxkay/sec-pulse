@@ -89,6 +89,43 @@ news:
     url: https://www.404media.co/rss
     tags: [osint, national-security]
 
+  # Additional verified high-signal security blogs
+  - name: Google Project Zero
+    url: https://googleprojectzero.blogspot.com/feeds/posts/default
+    tags: [cves, exploit, red-teaming]
+
+  - name: PortSwigger Research
+    url: https://portswigger.net/research/rss
+    tags: [pentesting, exploit]
+
+  - name: The DFIR Report
+    url: https://thedfirreport.com/feed/
+    tags: [red-teaming, threat-intel, active-directory]
+
+  - name: Black Hills Information Security
+    url: https://www.blackhillsinfosec.com/feed/
+    tags: [red-teaming, pentesting]
+
+  - name: Datadog Security Labs
+    url: https://securitylabs.datadoghq.com/rss/feed.xml
+    tags: [cloud, threat-intel]
+
+  - name: Permiso Security (p0 labs)
+    url: https://permiso.io/blog/rss.xml
+    tags: [cloud, threat-intel]
+
+  - name: Citizen Lab
+    url: https://citizenlab.ca/feed/
+    tags: [osint, national-security, apt]
+
+  - name: Schneier on Security
+    url: https://www.schneier.com/feed/atom/
+    tags: [national-security, news]
+
+  - name: Exploit-DB
+    url: https://www.exploit-db.com/rss.xml
+    tags: [cves, exploit, pentesting]
+
 # Optional OPML lists (e.g. from https://github.com/zer0yu/CyberSecurityRSS)
 # Set enabled: true to automatically import feeds from the OPML file
 opml_sources:
@@ -177,3 +214,18 @@ youtube:
     channel_id: UCFl-GzKYeCW3iWjnQDuxzAA
     always_notify: true
     tags: [osint, national-security]
+
+  - name: NahamSec
+    channel_id: UCCZDt7MuC3Hzs6IH4xODLBw
+    always_notify: true
+    tags: [pentesting, exploit]
+
+  - name: Black Hills Information Security
+    channel_id: UCJ2U9Dq9NckqHMbcUupgF0A
+    always_notify: true
+    tags: [red-teaming, pentesting]
+
+  - name: 13Cubed
+    channel_id: UCy8ntxFEudOCRZYT1f7ya9Q
+    always_notify: true
+    tags: [threat-intel, pentesting]
