@@ -2,8 +2,8 @@ name: Sec-Pulse Intel Monitor
 
 on:
   schedule:
-    # Runs every 1 minutes (unlimited free minutes on public repos)
-    - cron: "*/5 * * * *"
+    # Off-peak minutes every 10 min (avoids GitHub's :00/:05 cron congestion)
+    - cron: "3,13,23,33,43,53 * * * *"
   workflow_dispatch: # Allows manual trigger from the Actions tab
 
 permissions:
