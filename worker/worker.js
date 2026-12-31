@@ -13,6 +13,14 @@
 
 const NOTION_VERSION = "2022-06-28";
 
+const CATEGORY_COLORS = {
+  CVE: 0xe74c3c,
+  NEWS: 0x3498db,
+  PODCAST: 0x2ecc71,
+  VIDEO: 0x9b59b6,
+  TOOL: 0xf39c12,
+};
+
 function hexToBytes(hex) {
   const bytes = new Uint8Array(hex.length / 2);
   for (let i = 0; i < bytes.length; i++) {
@@ -74,12 +82,18 @@ function parseEmbedMetadata(embed) {
   return { rawTitle, url, source, score, category, cves, mitre, takeaway, summary: summaryLines || desc.slice(0, 1500) };
 }
 
-function updateButtonState(components, targetId, { label, style, disabled }) {
+function updateButtonState(components, targetId, { label, style, disabled, newId }) {
   return (components || []).map((row) => ({
     ...row,
     components: (row.components || []).map((btn) =>
       btn.custom_id === targetId
-        ? { ...btn, label: label ?? btn.label, style: style ?? btn.style, disabled: disabled ?? btn.disabled }
+        ? {
+            ...btn,
+            custom_id: newId ?? btn.custom_id,
+            label: label ?? btn.label,
+            style: style ?? btn.style,
+            disabled: disabled ?? btn.disabled,
+          }
         : btn
     ),
   }));
@@ -173,29 +187,51 @@ export default {
         return Response.json({ type: 4, data: { content: "No embed found.", flags: 64 } });
       }
 
-      // === Button: Mark Read ===
+      // === Button: Mark Read (toggleable!) ===
       if (customId === "secpulse:read") {
         const meta = parseEmbedMetadata(embed);
-        const collapsedDesc = meta.takeaway
-          ? `> 💡 **Takeaway:** ${meta.takeaway}`
-          : meta.summary.split("\n")[0] || "Marked as read.";
-
         const updatedEmbed = {
           ...embed,
           title: `✅ [READ] ${meta.rawTitle}`.slice(0, 256),
-          description: collapsedDesc,
-          color: 0x2F3136, // Subtle dark gray
+          color: 0x2f3136, // Subtle dark gray
         };
         const updatedComponents = updateButtonState(msg.components, "secpulse:read", {
-          label: "✅ Read",
+          newId: "secpulse:unread",
+          label: "↩️ Mark Unread",
           style: 2,
-          disabled: true,
+          disabled: false,
         });
 
         return Response.json({
           type: 7, // UPDATE_MESSAGE
           data: {
             content: "", // Clear any @here ping
+            embeds: [updatedEmbed],
+            components: updatedComponents,
+          },
+        });
+      }
+
+      // === Button: Undo Read -> Mark Unread ===
+      if (customId === "secpulse:unread") {
+        const meta = parseEmbedMetadata(embed);
+        const restoredColor =
+          meta.score >= 9 ? 0xe74c3c : CATEGORY_COLORS[meta.category] || 0x3498db;
+        const updatedEmbed = {
+          ...embed,
+          title: meta.rawTitle.slice(0, 256),
+          color: restoredColor,
+        };
+        const updatedComponents = updateButtonState(msg.components, "secpulse:unread", {
+          newId: "secpulse:read",
+          label: "✅ Mark Read",
+          style: 2,
+          disabled: false,
+        });
+
+        return Response.json({
+          type: 7, // UPDATE_MESSAGE
+          data: {
             embeds: [updatedEmbed],
             components: updatedComponents,
           },
