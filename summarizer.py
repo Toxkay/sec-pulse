@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from dataclasses import dataclass
 
 import httpx
@@ -114,23 +115,31 @@ Return ONLY valid JSON with keys:
 
     def _groq_analyze(self, item: FeedItem, content: str) -> AnalysisResult:
         prompt = self._build_prompt(item, content)
-        resp = httpx.post(
-            "https://api.groq.com/openai/v1/chat/completions",
-            headers={
-                "Authorization": f"Bearer {self.groq_api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": self.groq_model,
-                "messages": [{"role": "user", "content": prompt}],
-                "response_format": {"type": "json_object"},
-                "temperature": 0.2,
-            },
-            timeout=25.0,
-        )
-        resp.raise_for_status()
-        raw_text = resp.json()["choices"][0]["message"]["content"]
-        return self._parse_ai_json(raw_text, item, content)
+        for attempt in range(4):
+            resp = httpx.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={
+                    "Authorization": f"Bearer {self.groq_api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": self.groq_model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "response_format": {"type": "json_object"},
+                    "temperature": 0.2,
+                },
+                timeout=30.0,
+            )
+            if resp.status_code == 429 and attempt < 3:
+                retry_after = float(resp.headers.get("retry-after", 4.0 * (attempt + 1)))
+                logger.info("Groq rate limited; waiting %.1fs before retry...", retry_after)
+                time.sleep(min(retry_after, 20.0))
+                continue
+            resp.raise_for_status()
+            raw_text = resp.json()["choices"][0]["message"]["content"]
+            time.sleep(1.0)
+            return self._parse_ai_json(raw_text, item, content)
+        raise RuntimeError("Groq rate limit persisted after retries")
 
     def _gemini_analyze(self, item: FeedItem, content: str) -> AnalysisResult:
         from google.genai import types

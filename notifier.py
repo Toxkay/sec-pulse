@@ -39,7 +39,7 @@ def build_discord_payload(item: FeedItem, analysis: AnalysisResult) -> dict:
         formatted_summary = analysis.summary.strip().replace(" • ", "\n• ")
         parts.append(formatted_summary)
     if analysis.why_it_matters:
-        parts.append(f"\n> 💡 **ليه مهم؟**\n> {analysis.why_it_matters.strip()}")
+        parts.append(f"\n> 💡 **Why it matters:** {analysis.why_it_matters.strip()}")
     description = "\n".join(parts)[:3800]
 
     fields = [
