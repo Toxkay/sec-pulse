@@ -1,122 +1,94 @@
-# Sec-Pulse
+# Sec-Pulse 🛡️🔔
 
-Sec-Pulse is a real-time cybersecurity notifier that collects security news, CVEs, podcasts, and YouTube videos, summarizes relevant items with AI, and sends Discord alerts.
+Real-time personal **Cyber Threat Intelligence (CTI)** aggregator that monitors **security blogs, actively exploited CVEs (CISA KEV), podcasts, YouTube channels, and GitHub security tools**, summarizes & scores them with AI (**Groq / Gemini**), and delivers interactive alert cards to **Discord** with one-click **`✅ Mark Read`** and **`🔖 Save to Notion`** buttons.
 
-## Features
+Tailored for: **Red Teaming, Pentesting, Active Directory, OSINT, Cloud Security, CVEs / Zero-Days, Cryptography, Data Breaches, Ransomware, and National Security**.
 
-- Monitors configured RSS feeds and YouTube channels
-- Supports CISA KEV CVE feeds and OPML imports
-- Scores and summarizes items with Groq or Gemini
-- Sends notifications to a default Discord webhook or category-specific webhooks
-- Prevents duplicate alerts by storing seen items locally
-- Seeds existing items on the first run to avoid a notification flood
+---
 
-## Requirements
+## ✨ Features
 
-- Python 3.10+
-- Discord webhook
-- Optional Groq or Gemini API key
+- **Exact 5-Minute 24/7 Monitoring (100% Free):** Runs on GitHub Actions triggered every 5 minutes on the dot via `cron-job.org` — zero laptop resources, zero credit card.
+- **48 Verified Sources (`sources.yaml`):**
+  - **24 Security & Threat Intel Blogs:** The Hacker News, The Record, Bellingcat, SpecterOps, TrustedSec, Wiz, Mandiant / Google Cloud Threat Intel, Unit 42, XPN InfoSec, SensePost, hackndo, S3cur3Th1sSh1t, Krebs on Security, Microsoft Security, 404 Media, Google Project Zero, PortSwigger Research, The DFIR Report, Black Hills InfoSec, Datadog Security Labs, Permiso Security, Citizen Lab, Exploit-DB, and more.
+  - **Actively Exploited CVEs:** CISA KEV JSON feed.
+  - **9 Podcasts:** SANS Stormcast, Risky Business, Darknet Diaries, CyberWire Daily, Malicious Life, Masked Actors: BelArabi (Group-IB), Security Now, Stage Talks with Bellingcat, DAY[0].
+  - **14 YouTube Channels (with transcript extraction):** IppSec, John Hammond, LiveOverflow, Bellingcat, NahamSec, Black Hills InfoSec, 13Cubed, Group-IB, Mandiant, SANS Institute, TrustedSec, Huntress, DEF CON, Black Hat.
+  - **GitHub Security Radar:** Monitors newly active `red-team`, `osint`, `pentesting`, and `CVE-2026` repositories (`>= 25 stars`).
+- **AI Filtering, Scoring & Technical Extraction:** Uses Groq (`openai/gpt-oss-120b`, with automatic `429` retry + Gemini fallback) to assign a `1–10` relevance score, specific domain topic, 2 crisp non-repetitive bullets, a practitioner takeaway, affected products, clickable NVD CVE links, and compact MITRE ATT&CK IDs.
+- **Smart Channel Routing:** Automatically routes CVE / Zero-Day / Exploit news articles to `#cves`, GitHub tools/PoCs to `#tools`, podcasts to `#podcasts`, videos to `#youtube`, and general intel to `#news`.
+- **CVE & Story Deduplication:** Tracks seen `CVE-YYYY-XXXXX` IDs (48h) and fuzzy headline similarity (36h) in SQLite (`data/seen_items.db`) so breaking stories aren't repeated across multiple sites.
+- **Critical Alert Mode (`9–10/10`):** Highlights critical drops with a red accent border and `@here` ping.
+- **Interactive Discord Buttons (via Cloudflare Worker):**
+  - **`✅ Mark Read`** — dims and collapses the card to `✅ [READ]` and clears any `@here` ping.
+  - **`🔖 Save to Notion`** — saves the full intel card (Topic, Source, Category, Score, CVEs, MITRE ATT&CK, Link, Summary, Takeaway) directly into a Notion Knowledge Base database.
+- **Weekly TL;DR Intel Digest:** Synthesizes the week's Top 6 stories every Sunday into a single executive brief embed.
 
-## Setup
+---
 
-1. Clone the repository:
+## 📁 Project Structure
 
-```bash
-git clone https://github.com/Toxkay/sec-pulse.git
-cd sec-pulse
+```text
+sec-pulse/
+├── main.py                              # Entry point, polling loop, smart routing, --digest
+├── config.py                            # Loads .env & sources.yaml
+├── sources.yaml                         # All RSS, CISA KEV, Podcast, YouTube & GitHub Radar sources
+├── fetcher.py                           # Async feed fetcher, YouTube transcripts, GitHub Search API
+├── summarizer.py                        # Groq / Gemini AI analyzer, MITRE/CVE extraction & weekly digest
+├── storage.py                           # SQLite seen store, CVE/story deduplication, digest history
+├── notifier.py                          # Discord Bot API (with buttons) & Webhook fallback
+├── notion_sync.py                       # Optional direct Notion API sync
+├── worker/
+│   └── worker.js                        # Zero-dependency Cloudflare Worker for Discord button clicks
+├── .github/workflows/
+│   ├── sec-pulse.yml                    # Main 5-minute check workflow (triggered via workflow_dispatch)
+│   └── weekly-digest.yml                # Sunday Weekly TL;DR Digest workflow
+├── Dockerfile                           # Optional container deployment
+├── requirements.txt
+└── .env.example
 ```
 
-2. Create a virtual environment and install dependencies:
+---
 
-```bash
-python -m venv .venv
+## 🚀 Deployment Architecture (Free 24/7)
 
-# Linux/macOS
-source .venv/bin/activate
+1. **GitHub Actions (`.github/workflows/sec-pulse.yml`):** Runs `python main.py --once`, caches `data/seen_items.db` between runs, and posts cards via the Discord Bot API.
+2. **`cron-job.org`:** Sends a `POST` request to GitHub's `workflow_dispatch` endpoint every 5 minutes using a least-privilege Fine-Grained PAT (`Actions: Read and write` scoped only to this repo).
+3. **Cloudflare Worker (`worker/worker.js`):** Verifies Discord's `Ed25519` signature on button clicks and handles `✅ Mark Read` + `🔖 Save to Notion` with zero cold starts.
 
-# Windows PowerShell
-.\.venv\Scripts\Activate.ps1
+### Required GitHub Actions Secrets
+| Secret | Purpose |
+|---|---|
+| `GROQ_API_KEY` | Free API key from [console.groq.com/keys](https://console.groq.com/keys) |
+| `DISCORD_BOT_TOKEN` | Bot token from Discord Developer Portal |
+| `DISCORD_CHANNEL_NEWS` | Channel ID for `#news` |
+| `DISCORD_CHANNEL_CVES` | Channel ID for `#cves` |
+| `DISCORD_CHANNEL_PODCASTS` | Channel ID for `#podcasts` |
+| `DISCORD_CHANNEL_VIDEOS` | Channel ID for `#youtube` |
+| `DISCORD_CHANNEL_TOOLS` | Channel ID for `#tools` |
+| `DISCORD_WEBHOOK_*` | *(Optional fallback if not using Bot Token)* |
+| `DISCORD_WEBHOOK_DIGEST` | *(Optional separate channel for Weekly Digest)* |
 
+### Required Cloudflare Worker Secrets
+| Secret | Purpose |
+|---|---|
+| `DISCORD_PUBLIC_KEY` | Public Key from Discord Developer Portal → General Information |
+| `NOTION_TOKEN` | Internal Integration Secret from [notion.so/profile/integrations](https://www.notion.so/profile/integrations) |
+| `NOTION_DATABASE_ID` | Target Notion database ID (connected to the integration) |
+
+---
+
+## 💻 Local Usage & CLI Flags
+
+```powershell
 pip install -r requirements.txt
+copy .env.example .env
+# Fill in your keys/channels in .env
+
+python main.py --test     # Send up to 2 sample notifications to verify setup
+python main.py --dry-run  # Fetch & analyze in terminal without sending to Discord
+python main.py --seed     # Mark current items as seen without sending alerts
+python main.py --once     # Run a single polling cycle and exit
+python main.py --digest   # Generate and send the Weekly TL;DR Intel Digest
+python main.py            # Run continuous local polling loop
 ```
-
-3. Copy the environment template:
-
-```bash
-cp .env.example .env
-```
-
-4. Edit `.env`:
-
-```env
-DISCORD_WEBHOOK_DEFAULT=https://discord.com/api/webhooks/YOUR_WEBHOOK_ID/YOUR_WEBHOOK_TOKEN
-GROQ_API_KEY=YOUR_GROQ_API_KEY
-GEMINI_API_KEY=YOUR_GEMINI_API_KEY
-SUMMARY_LANGUAGE=en
-POLL_INTERVAL_MINUTES=10
-MIN_RELEVANCE_SCORE=6
-```
-
-Groq is recommended for fast summaries. Gemini is also supported. At least one AI key is optional; without one, Sec-Pulse uses keyword filtering and does not generate AI summaries.
-
-You can also configure separate webhooks:
-
-```env
-DISCORD_WEBHOOK_NEWS=
-DISCORD_WEBHOOK_CVES=
-DISCORD_WEBHOOK_PODCASTS=
-DISCORD_WEBHOOK_VIDEOS=
-```
-
-## Running
-
-Test Discord delivery:
-
-```bash
-python main.py --test
-```
-
-Fetch and analyze items without sending notifications:
-
-```bash
-python main.py --dry-run
-```
-
-Run one polling cycle:
-
-```bash
-python main.py --once
-```
-
-Mark existing items as seen without sending notifications:
-
-```bash
-python main.py --seed
-```
-
-Run continuously:
-
-```bash
-python main.py
-```
-
-On the first run, Sec-Pulse automatically seeds existing items so only future alerts are sent. Use `--no-seed` to disable this protection.
-
-## Docker
-
-Build and run with Docker:
-
-```bash
-docker build -t sec-pulse .
-docker run -d --restart unless-stopped --env-file .env -v "$(pwd)/data:/app/data" sec-pulse
-```
-
-## Configuration
-
-- `POLL_INTERVAL_MINUTES`: polling interval
-- `MIN_RELEVANCE_SCORE`: minimum AI score from 1–10
-- `SUMMARY_LANGUAGE`: `en` or `ar`
-- `DB_PATH`: local database path for seen items
-- `MAX_ITEMS_PER_FEED`: maximum items fetched per source
-
-News sources and interests are configured in `sources.yaml`.
