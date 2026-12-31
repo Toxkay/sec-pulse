@@ -57,6 +57,7 @@ function parseEmbedMetadata(embed) {
   // Author format: "Source  •  Topic  •  🔴 8/10 High"
   const authorParts = (embed.author?.name || "").split("•").map((s) => s.trim());
   const source = (authorParts[0] || "Sec-Pulse").replace(/,/g, " ").slice(0, 90);
+  const topicLabel = authorParts[1] || "";
   const scoreMatch = (embed.author?.name || "").match(/(\d{1,2})\/10/);
   const score = scoreMatch ? parseInt(scoreMatch[1], 10) : 7;
 
@@ -66,20 +67,38 @@ function parseEmbedMetadata(embed) {
   const validCats = new Set(["NEWS", "CVE", "PODCAST", "VIDEO", "TOOL"]);
   const category = catMatch && validCats.has(catMatch[1]) ? catMatch[1] : "NEWS";
 
-  // Extract CVEs, MITRE, Takeaway from description
+  // Extract CVEs, Affected, MITRE, Takeaway from description
   const cves = [...new Set((desc.match(/\bCVE-\d{4}-\d{4,7}\b/gi) || []).map((c) => c.toUpperCase()))];
+  const affectedMatch = desc.match(/🎯 \*\*Affected:\*\*\s*(.+)/);
+  const affected = affectedMatch ? affectedMatch[1].trim() : "";
   const mitreLine = desc.match(/⚔️ \*\*MITRE:\*\*\s*(.+)/);
   const mitre = mitreLine ? mitreLine[1].replace(/`/g, "").trim() : "";
   const takeawayMatch = desc.match(/> 💡 \*\*Takeaway:\*\*\s*(.+)/);
   const takeaway = takeawayMatch ? takeawayMatch[1].trim() : "";
 
-  const summaryLines = desc
+  const bullets = desc
     .split("\n")
-    .filter((l) => l.trim().startsWith("•"))
-    .join("\n")
-    .trim();
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("•"))
+    .map((l) => l.replace(/^•\s*/, "").trim())
+    .filter(Boolean);
 
-  return { rawTitle, url, source, score, category, cves, mitre, takeaway, summary: summaryLines || desc.slice(0, 1500) };
+  return { rawTitle, url, source, topicLabel, score, category, cves, affected, mitre, takeaway, bullets };
+}
+
+function mapAngles(topicLabel, rawTitle) {
+  const hay = `${topicLabel} ${rawTitle}`.toLowerCase();
+  const angles = [];
+  if (/(osint|recon|geolocation|bellingcat|citizen lab)/.test(hay)) angles.push("Recon / OSINT");
+  if (/(cloud|aws|azure|gcp|kubernetes|identity|sso|oauth|iam)/.test(hay)) angles.push("Cloud / Identity");
+  if (/(priv|lpe|escalation|root|kernel|uac)/.test(hay)) angles.push("PrivEsc");
+  if (/(evasion|edr|bypass|bootkit|fileless|stealth|c2)/.test(hay)) angles.push("Defense Evasion");
+  if (/(rce|initial access|exploit|zero-day|cve|auth bypass|web|appsec|ssrf|xss)/.test(hay)) angles.push("Initial Access");
+  if (/(active directory|lateral|kerberos|smb|ad |domain)/.test(hay)) angles.push("Lateral Movement");
+  if (/(phish|social|impersonat)/.test(hay)) angles.push("Social Engineering");
+  if (/(ai |llm|agentic|prompt|model)/.test(hay)) angles.push("AI / Agentic");
+  if (angles.length === 0) angles.push("Trend / Intel");
+  return angles.slice(0, 3).map((name) => ({ name }));
 }
 
 function updateButtonState(components, targetId, { label, style, disabled, newId = undefined }) {
@@ -107,6 +126,7 @@ async function saveEmbedToNotion(embed, env) {
     Topic: { title: [{ text: { content: meta.rawTitle.slice(0, 200) } }] },
     Source: { select: { name: meta.source } },
     Category: { select: { name: meta.category } },
+    Angle: { multi_select: mapAngles(meta.topicLabel, meta.rawTitle) },
     Score: { number: meta.score },
     Date: { date: { start: today } },
     Action: { status: { name: "Captured" } },
@@ -117,28 +137,88 @@ async function saveEmbedToNotion(embed, env) {
   if (meta.mitre) properties["MITRE ATT&CK"] = { rich_text: [{ text: { content: meta.mitre.slice(0, 500) } }] };
 
   /** @type {any[]} */
-  const children = [
-    {
-      object: "block",
-      type: "heading_3",
-      heading_3: { rich_text: [{ type: "text", text: { content: "Summary" } }] },
-    },
-    {
-      object: "block",
-      type: "paragraph",
-      paragraph: { rich_text: [{ type: "text", text: { content: meta.summary.slice(0, 1900) } }] },
-    },
-  ];
+  const children = [];
+
   if (meta.takeaway) {
     children.push({
       object: "block",
       type: "callout",
       callout: {
         icon: { emoji: "💡" },
-        rich_text: [{ type: "text", text: { content: `Takeaway: ${meta.takeaway.slice(0, 1800)}` } }],
+        rich_text: [{ type: "text", text: { content: meta.takeaway.slice(0, 1800) } }],
       },
     });
   }
+
+  if (meta.bullets.length > 0) {
+    children.push({
+      object: "block",
+      type: "heading_3",
+      heading_3: { rich_text: [{ type: "text", text: { content: "Key Points" } }] },
+    });
+    for (const b of meta.bullets) {
+      children.push({
+        object: "block",
+        type: "bulleted_list_item",
+        bulleted_list_item: { rich_text: [{ type: "text", text: { content: b.slice(0, 1900) } }] },
+      });
+    }
+  }
+
+  if (meta.affected || meta.cves.length || meta.mitre) {
+    children.push({
+      object: "block",
+      type: "heading_3",
+      heading_3: { rich_text: [{ type: "text", text: { content: "Technical Context" } }] },
+    });
+    if (meta.affected) {
+      children.push({
+        object: "block",
+        type: "bulleted_list_item",
+        bulleted_list_item: { rich_text: [{ type: "text", text: { content: `Affected: ${meta.affected}` } }] },
+      });
+    }
+    if (meta.cves.length) {
+      children.push({
+        object: "block",
+        type: "bulleted_list_item",
+        bulleted_list_item: { rich_text: [{ type: "text", text: { content: `CVEs: ${meta.cves.join(", ")}` } }] },
+      });
+    }
+    if (meta.mitre) {
+      children.push({
+        object: "block",
+        type: "bulleted_list_item",
+        bulleted_list_item: { rich_text: [{ type: "text", text: { content: `MITRE ATT&CK: ${meta.mitre}` } }] },
+      });
+    }
+  }
+
+  if (meta.url) {
+    children.push({
+      object: "block",
+      type: "bookmark",
+      bookmark: { url: meta.url },
+    });
+  }
+
+  children.push(
+    {
+      object: "block",
+      type: "heading_3",
+      heading_3: { rich_text: [{ type: "text", text: { content: "Follow-Up" } }] },
+    },
+    {
+      object: "block",
+      type: "to_do",
+      to_do: { rich_text: [{ type: "text", text: { content: "Read full write-up / inspect repo" } }], checked: false },
+    },
+    {
+      object: "block",
+      type: "to_do",
+      to_do: { rich_text: [{ type: "text", text: { content: "Add useful TTPs / notes to playbook" } }], checked: false },
+    }
+  );
 
   const resp = await fetch("https://api.notion.com/v1/pages", {
     method: "POST",
