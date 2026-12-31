@@ -3,7 +3,7 @@ name: Sec-Pulse Intel Monitor
 on:
   schedule:
     # Runs every 1 minutes (unlimited free minutes on public repos)
-    - cron: "*/1 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch: # Allows manual trigger from the Actions tab
 
 permissions:
