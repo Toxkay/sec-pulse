@@ -19,6 +19,16 @@ interests:
   - nation-state
   - malware
   - active directory
+  - cryptography
+  - data breach
+  - ransomware
+  - supply chain
+  - appsec
+  - web security
+  - dfir
+  - ai security
+  - incident response
+  - infosec briefing
 
 # ==========================================
 # 1. NEWS, RED TEAM, OSINT, CLOUD & NATSEC
@@ -225,3 +235,39 @@ youtube:
     channel_id: UCy8ntxFEudOCRZYT1f7ya9Q
     always_notify: true
     tags: [threat-intel, pentesting]
+
+  # Major security companies & conference briefings
+  - name: Group-IB
+    channel_id: UC9dl4udfrq8IqHKkETt86QQ
+    always_notify: true
+    tags: [threat-intel, apt, infosec-briefing]
+
+  - name: Mandiant & Google Cloud Security
+    channel_id: UCexu0DP7VKdDByusuTA53FQ
+    always_notify: true
+    tags: [cloud, apt, threat-intel]
+
+  - name: SANS Institute
+    channel_id: UC2uPNhGken-ogEpJDi4ly6w
+    always_notify: true
+    tags: [infosec-briefing, cves, dfir]
+
+  - name: TrustedSec
+    channel_id: UCRkiASOIDfCDJeB9xkJoMRg
+    always_notify: true
+    tags: [red-teaming, pentesting, infosec-briefing]
+
+  - name: Huntress
+    channel_id: UCykrmYP5ANJFWGWJckUJlAA
+    always_notify: true
+    tags: [threat-intel, ransomware, dfir]
+
+  - name: DEF CON
+    channel_id: UC6Om9kAkl32dWlDSNlDS9Iw
+    always_notify: true
+    tags: [red-teaming, exploit, pentesting]
+
+  - name: Black Hat
+    channel_id: UCJ6q9Ie29ajGqKApbLqfBOg
+    always_notify: true
+    tags: [exploit, cloud, red-teaming]

@@ -91,7 +91,8 @@ Task:
    - 8-10: Active zero-day/CVE exploitation, major APT/national security incident, high-value red team/pentest/OSINT/cloud research, or curated podcast/video episode.
    - 5-7: Useful security news or tool release.
    - 1-4: Marketing fluff, generic press release, sponsored content, or unrelated.
-2. Pick ONE short topic label (e.g., "CVE / Exploit", "Red Teaming", "OSINT", "Cloud Security", "National Security", "Podcast", "Video", "Threat Intel").
+2. Pick a SPECIFIC topic label from these cybersecurity domains (combine 2 with ` / ` if relevant, e.g. "Data Breach / Cloud Security" or "Red Teaming / Active Directory" — never use vague labels like "News" or "General"):
+   - Red Teaming, Pentesting, Active Directory, OSINT, Cloud Security, CVE / Zero-Day, Exploit / PoC, Data Breach, Ransomware, APT / Nation-State, Malware / C2, Cryptography, AppSec / Web, Supply Chain, DFIR, AI Security, Network / Infra, National Security, Infosec Briefing.
 3. {lang_instruction}
 4. `summary`: 3 clear, informative bullet points separated by newlines (`\n`), each starting with `• ` (around 350-550 chars total) covering what happened, technical details (CVE/technique/tool if any), and scope/impact.
 5. `why_it_matters`: 1 sharp sentence explaining practical takeaway for a red teamer / security practitioner (max 180 chars).
