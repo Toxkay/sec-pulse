@@ -1,0 +1,179 @@
+# Topics used by the AI Gatekeeper & keyword fallback filter
+interests:
+  - red teaming
+  - offensive security
+  - osint
+  - pentesting
+  - penetration testing
+  - cloud security
+  - aws
+  - azure
+  - gcp
+  - cve
+  - zero-day
+  - exploit
+  - vulnerability
+  - national security
+  - apt
+  - threat intelligence
+  - nation-state
+  - malware
+  - active directory
+
+# ==========================================
+# 1. NEWS, RED TEAM, OSINT, CLOUD & NATSEC
+# ==========================================
+news:
+  - name: The Hacker News
+    url: https://feeds.feedburner.com/TheHackersNews
+    tags: [news, cves, threat-intel]
+
+  - name: The Record (Recorded Future)
+    url: https://therecord.media/feed
+    tags: [national-security, threat-intel]
+
+  - name: Bellingcat
+    url: https://www.bellingcat.com/feed/
+    tags: [osint, national-security]
+
+  - name: SpecterOps Blog
+    url: https://posts.specterops.io/feed
+    tags: [red-teaming, pentesting]
+
+  - name: TrustedSec Blog
+    url: https://trustedsec.com/feed.rss
+    tags: [red-teaming, pentesting]
+
+  - name: Wiz Cloud Threat Landscape
+    url: https://www.wiz.io/feed/rss.xml
+    tags: [cloud, cves]
+
+  - name: Google Cloud Threat Intelligence (Mandiant)
+    url: https://cloudblog.withgoogle.com/topics/threat-intelligence/rss/
+    tags: [cloud, national-security, apt]
+
+  - name: Palo Alto Unit 42
+    url: https://unit42.paloaltonetworks.com/feed/
+    tags: [threat-intel, apt, cloud]
+
+  # Curated picks from zer0yu/CyberSecurityRSS
+  - name: XPN InfoSec Blog
+    url: https://blog.xpnsec.com/rss.xml
+    tags: [red-teaming, exploit]
+
+  - name: Orange Cyberdefense (SensePost)
+    url: https://sensepost.com/rss.xml
+    tags: [red-teaming, pentesting]
+
+  - name: hackndo
+    url: https://beta.hackndo.com/feed.xml
+    tags: [red-teaming, active-directory]
+
+  - name: S3cur3Th1sSh1t
+    url: https://s3cur3th1ssh1t.github.io/feed.xml
+    tags: [red-teaming, active-directory]
+
+  - name: Christophe Tafani-Dereeper (Cloud Sec)
+    url: https://blog.christophetd.fr/feed/
+    tags: [cloud]
+
+  - name: Krebs on Security
+    url: https://krebsonsecurity.com/feed/
+    tags: [national-security, threat-intel]
+
+  - name: Microsoft Security Blog
+    url: https://www.microsoft.com/en-us/security/blog/feed/
+    tags: [threat-intel, apt, cloud, national-security]
+
+  - name: 404 Media
+    url: https://www.404media.co/rss
+    tags: [osint, national-security]
+
+# Optional OPML lists (e.g. from https://github.com/zer0yu/CyberSecurityRSS)
+# Set enabled: true to automatically import feeds from the OPML file
+opml_sources:
+  - name: CyberSecurityRSS (Tiny)
+    url: https://raw.githubusercontent.com/zer0yu/CyberSecurityRSS/master/tiny.opml
+    enabled: false
+    max_feeds: 25
+
+# ==========================================
+# 2. ACTIVELY EXPLOITED CVEs (CISA KEV)
+# ==========================================
+cisa_kev:
+  enabled: true
+  url: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json
+
+# ==========================================
+# 3. PODCASTS (Always notify on new episodes)
+# ==========================================
+podcasts:
+  - name: SANS Stormcast
+    url: https://isc.sans.edu/dailypodcast.xml
+    always_notify: true
+    tags: [cves, daily]
+
+  - name: Risky Business
+    url: https://risky.biz/feeds/risky-business
+    always_notify: true
+    tags: [offensive, national-security]
+
+  - name: Darknet Diaries
+    url: https://feeds.megaphone.fm/darknetdiaries
+    always_notify: true
+    tags: [red-teaming, pentesting]
+
+  - name: CyberWire Daily
+    url: https://feeds.megaphone.fm/cyberwire-daily-podcast
+    always_notify: true
+    tags: [news, daily]
+
+  - name: Malicious Life
+    url: https://malicious.life/feed/podcast/
+    always_notify: true
+    tags: [apt, history]
+
+  - name: "Masked Actors: BelArabi (Group-IB)"
+    url: https://rss.buzzsprout.com/2653473.rss
+    always_notify: true
+    tags: [arabic, threat-intel]
+
+  - name: Security Now
+    url: https://feeds.twit.tv/sn.xml
+    always_notify: true
+    tags: [cves, news, deep-dive]
+
+  - name: Stage Talks with Bellingcat
+    url: https://media.rss.com/bellingcatstagetalk/feed.xml
+    always_notify: true
+    tags: [osint, national-security]
+
+  - name: "DAY[0] Podcast"
+    url: https://dayzerosec.com/feed.xml
+    always_notify: true
+    tags: [cves, exploit, pentesting]
+
+# ==========================================
+# 4. YOUTUBE CHANNELS (via YouTube RSS Feeds)
+# Format: https://www.youtube.com/feeds/videos.xml?channel_id=<CHANNEL_ID>
+# ==========================================
+youtube:
+  - name: IppSec
+    channel_id: UCa6eh7gCkpPo5XXUDfygQQA
+    always_notify: true
+    tags: [pentesting, red-teaming]
+
+  - name: John Hammond
+    channel_id: UCVeW9qkBjo3zosnqUbG7CFw
+    always_notify: true
+    tags: [malware, pentesting, cves]
+
+  - name: LiveOverflow
+    channel_id: UClcE-kVhqyiHCcjYwcpfj9w
+    always_notify: true
+    tags: [pentesting, exploit]
+
+  - name: Bellingcat
+    channel_id: UCFl-GzKYeCW3iWjnQDuxzAA
+    always_notify: true
+    tags: [osint, national-security]
