@@ -2,9 +2,12 @@ name: Sec-Pulse Intel Monitor
 
 on:
   schedule:
-    # Runs every 30 minutes (~1,440 min/month — fits inside GitHub's 2,000 free private repo minutes)
-    - cron: "*/30 * * * *"
+    # Runs every 1 minutes (unlimited free minutes on public repos)
+    - cron: "*/1 * * * *"
   workflow_dispatch: # Allows manual trigger from the Actions tab
+
+permissions:
+  contents: read
 
 concurrency:
   group: sec-pulse-run
