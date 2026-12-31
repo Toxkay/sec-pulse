@@ -22,12 +22,12 @@ CATEGORY_STYLE = {
 
 def _priority_badge(score: int) -> str:
     if score >= 9:
-        return f"🚨 {score}/10 (CRITICAL)"
+        return f"🚨 {score}/10 Critical"
     if score >= 8:
-        return f"🔴 {score}/10 (High)"
+        return f"🔴 {score}/10 High"
     if score >= 6:
-        return f"🟡 {score}/10 (Medium)"
-    return f"🟢 {score}/10 (Info)"
+        return f"🟡 {score}/10 Medium"
+    return f"🟢 {score}/10 Info"
 
 
 def build_discord_payload(
@@ -56,21 +56,26 @@ def build_discord_payload(
         {"name": "⚡ Priority", "value": _priority_badge(analysis.score), "inline": True},
     ]
 
+    # Combine Affected, CVEs, and MITRE into one clean, compact block
+    intel_lines: list[str] = []
     if analysis.affected:
-        fields.append(
-            {"name": "🎯 Affected", "value": analysis.affected[:300], "inline": True}
-        )
-
+        intel_lines.append(f"**Affected:** {analysis.affected[:160]}")
     if analysis.cves:
-        cve_links = " • ".join(
+        cve_links = ", ".join(
             f"[{c}](https://nvd.nist.gov/vuln/detail/{c})" for c in analysis.cves[:5]
         )
-        fields.append({"name": "🛡️ CVEs", "value": cve_links[:1024], "inline": False})
-
+        intel_lines.append(f"**CVEs:** {cve_links}")
     if analysis.mitre:
-        mitre_text = " • ".join(f"`{m}`" for m in analysis.mitre[:3])
+        mitre_text = ", ".join(f"`{m}`" for m in analysis.mitre[:3])
+        intel_lines.append(f"**MITRE:** {mitre_text}")
+
+    if intel_lines:
         fields.append(
-            {"name": "⚔️ MITRE ATT&CK", "value": mitre_text[:1024], "inline": False}
+            {
+                "name": "📌 Technical Details",
+                "value": "\n".join(intel_lines)[:1024],
+                "inline": False,
+            }
         )
 
     embed = {
@@ -89,7 +94,7 @@ def build_discord_payload(
         "embeds": [embed],
     }
     if is_critical and ping_on_critical:
-        payload["content"] = "🚨 **CRITICAL INTEL ALERT** — @here"
+        payload["content"] = "🚨 @here"
 
     return payload
 

@@ -99,8 +99,8 @@ Task:
 2. Pick a SPECIFIC topic label from these cybersecurity domains (combine 2 with ` / ` if relevant, e.g. "Data Breach / Cloud Security" or "Red Teaming / Active Directory" — never use vague labels like "News" or "General"):
    - Red Teaming, Pentesting, Active Directory, OSINT, Cloud Security, CVE / Zero-Day, Exploit / PoC, Data Breach, Ransomware, APT / Nation-State, Malware / C2, Cryptography, AppSec / Web, Supply Chain, DFIR, AI Security, Network / Infra, National Security, Infosec Briefing, Security Tool.
 3. {lang_instruction}
-4. `summary`: 3 clear, informative bullet points separated by newlines (`\\n`), each starting with `• ` (around 350-550 chars total) covering what happened, technical details (CVE/technique/tool if any), and scope/impact.
-5. `why_it_matters`: 1 sharp sentence explaining practical takeaway for a red teamer / security practitioner (max 180 chars).
+4. `summary`: 3 crisp, scannable 1-line bullet points separated by newlines (`\\n`), each starting with `• ` (220-340 chars total) covering what happened, key technical detail, and impact.
+5. `why_it_matters`: 1 short punchy sentence (max 140 chars).
 6. Extract technical metadata if explicitly mentioned (otherwise return empty list / empty string):
    - `cves`: list of CVE IDs (e.g. ["CVE-2026-12345"])
    - `affected`: short string of affected products/platforms (e.g. "VMware vCenter, ESXi") or ""
