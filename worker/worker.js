@@ -82,7 +82,7 @@ function parseEmbedMetadata(embed) {
   return { rawTitle, url, source, score, category, cves, mitre, takeaway, summary: summaryLines || desc.slice(0, 1500) };
 }
 
-function updateButtonState(components, targetId, { label, style, disabled, newId }) {
+function updateButtonState(components, targetId, { label, style, disabled, newId = undefined }) {
   return (components || []).map((row) => ({
     ...row,
     components: (row.components || []).map((btn) =>
@@ -116,6 +116,7 @@ async function saveEmbedToNotion(embed, env) {
   if (meta.cves.length) properties.CVEs = { rich_text: [{ text: { content: meta.cves.join(", ") } }] };
   if (meta.mitre) properties["MITRE ATT&CK"] = { rich_text: [{ text: { content: meta.mitre.slice(0, 500) } }] };
 
+  /** @type {any[]} */
   const children = [
     {
       object: "block",
