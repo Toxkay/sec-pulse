@@ -1,10 +1,7 @@
 name: Sec-Pulse Intel Monitor
 
 on:
-  schedule:
-    # Off-peak minutes every 10 min (avoids GitHub's :00/:05 cron congestion)
-    - cron: "3,13,23,33,43,53 * * * *"
-  workflow_dispatch: # Allows manual trigger from the Actions tab
+  workflow_dispatch: # Triggered every 5 minutes by cron-job.org (or manually from Actions tab)
 
 permissions:
   contents: read
