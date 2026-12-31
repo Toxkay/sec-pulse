@@ -26,66 +26,61 @@ def _priority_badge(score: int) -> str:
     if score >= 8:
         return f"🔴 {score}/10 High"
     if score >= 6:
-        return f"🟡 {score}/10 Medium"
-    return f"🟢 {score}/10 Info"
+        return f"🟡 {score}/10"
+    return f"🟢 {score}/10"
 
 
 def build_discord_payload(
     item: FeedItem,
     analysis: AnalysisResult,
     ping_on_critical: bool = True,
+    route_category: str | None = None,
 ) -> dict:
+    effective_cat = route_category or item.category
     style = CATEGORY_STYLE.get(
-        item.category, {"color": 0x95A5A6, "emoji": "🔔", "bot_name": "Sec-Pulse"}
+        effective_cat, {"color": 0x95A5A6, "emoji": "🔔", "bot_name": "Sec-Pulse"}
     )
     is_critical = analysis.score >= 9
     color = 0xE74C3C if is_critical else style["color"]
-    emoji = "🚨" if is_critical else style["emoji"]
-    title = f"{emoji} {item.title}"[:256]
+    title = item.title[:256]
 
-    parts: list[str] = []
+    # Clean top bar: Source • Topic • Priority
+    author_line = f"{item.source_name}  •  {analysis.topic}  •  {_priority_badge(analysis.score)}"[:256]
+
+    # Clean body: 2 tight bullets + optional compact intel strip + crisp takeaway
+    sections: list[str] = []
     if analysis.summary:
         formatted_summary = analysis.summary.strip().replace(" • ", "\n• ")
-        parts.append(formatted_summary)
-    if analysis.why_it_matters:
-        parts.append(f"\n> 💡 **Why it matters:** {analysis.why_it_matters.strip()}")
-    description = "\n".join(parts)[:3800]
+        sections.append(formatted_summary)
 
-    fields = [
-        {"name": "🏷️ Topic", "value": f"`{analysis.topic[:100]}`", "inline": True},
-        {"name": "⚡ Priority", "value": _priority_badge(analysis.score), "inline": True},
-    ]
-
-    # Combine Affected, CVEs, and MITRE into one clean, compact block
     intel_lines: list[str] = []
     if analysis.affected:
-        intel_lines.append(f"**Affected:** {analysis.affected[:160]}")
+        intel_lines.append(f"🎯 **Affected:** {analysis.affected[:140]}")
     if analysis.cves:
-        cve_links = ", ".join(
+        cve_links = " • ".join(
             f"[{c}](https://nvd.nist.gov/vuln/detail/{c})" for c in analysis.cves[:5]
         )
-        intel_lines.append(f"**CVEs:** {cve_links}")
+        intel_lines.append(f"🛡️ **CVEs:** {cve_links}")
     if analysis.mitre:
-        mitre_text = ", ".join(f"`{m}`" for m in analysis.mitre[:3])
-        intel_lines.append(f"**MITRE:** {mitre_text}")
+        # Keep MITRE IDs compact so they stay on one sleek line
+        short_mitre = [m.split(" - ")[0].strip() for m in analysis.mitre[:4]]
+        intel_lines.append("⚔️ **MITRE:** " + " ".join(f"`{m}`" for m in short_mitre))
 
     if intel_lines:
-        fields.append(
-            {
-                "name": "📌 Technical Details",
-                "value": "\n".join(intel_lines)[:1024],
-                "inline": False,
-            }
-        )
+        sections.append("\n".join(intel_lines))
+
+    if analysis.why_it_matters:
+        sections.append(f"> 💡 **Takeaway:** {analysis.why_it_matters.strip()}")
+
+    description = "\n\n".join(sections)[:3800]
 
     embed = {
-        "author": {"name": item.source_name[:256]},
+        "author": {"name": author_line},
         "title": title,
         "url": item.url or None,
         "description": description,
         "color": color,
-        "fields": fields,
-        "footer": {"text": f"Sec-Pulse • {item.category.upper()}"},
+        "footer": {"text": f"Sec-Pulse • {effective_cat.upper()}"},
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -170,8 +165,14 @@ async def send_discord_notification(
     item: FeedItem,
     analysis: AnalysisResult,
     ping_on_critical: bool = True,
+    route_category: str | None = None,
 ) -> bool:
-    payload = build_discord_payload(item, analysis, ping_on_critical=ping_on_critical)
+    payload = build_discord_payload(
+        item,
+        analysis,
+        ping_on_critical=ping_on_critical,
+        route_category=route_category,
+    )
     return await _post_webhook(client, webhook_url, payload, item.title)
 
 

@@ -99,12 +99,15 @@ Task:
 2. Pick a SPECIFIC topic label from these cybersecurity domains (combine 2 with ` / ` if relevant, e.g. "Data Breach / Cloud Security" or "Red Teaming / Active Directory" — never use vague labels like "News" or "General"):
    - Red Teaming, Pentesting, Active Directory, OSINT, Cloud Security, CVE / Zero-Day, Exploit / PoC, Data Breach, Ransomware, APT / Nation-State, Malware / C2, Cryptography, AppSec / Web, Supply Chain, DFIR, AI Security, Network / Infra, National Security, Infosec Briefing, Security Tool.
 3. {lang_instruction}
-4. `summary`: 3 crisp, scannable 1-line bullet points separated by newlines (`\\n`), each starting with `• ` (220-340 chars total) covering what happened, key technical detail, and impact.
-5. `why_it_matters`: 1 short punchy sentence (max 140 chars).
+4. `summary`: Write EXACTLY 2 crisp, non-repetitive bullet points separated by `\\n`, each starting with `• ` (max 240 chars total):
+   - Bullet 1: Core event + specific technical mechanism (e.g., auth bypass, RCE, CVSS, tool/technique).
+   - Bullet 2: Real-world impact, threat actor, or exploitation scope.
+   Do NOT write generic filler like "organizations should patch immediately" or "this highlights the importance of security".
+5. `why_it_matters`: 1 sharp, specific takeaway for a red teamer / security engineer (max 120 chars, no generic advice).
 6. Extract technical metadata if explicitly mentioned (otherwise return empty list / empty string):
    - `cves`: list of CVE IDs (e.g. ["CVE-2026-12345"])
-   - `affected`: short string of affected products/platforms (e.g. "VMware vCenter, ESXi") or ""
-   - `mitre`: up to 3 relevant MITRE ATT&CK technique IDs + short name if applicable (e.g. ["T1190 - Exploit Public-Facing App", "T1059 - Command & Scripting"]) or []
+   - `affected`: concise affected products (e.g. "Trellix HX, VMware vCenter, PaperCut") or ""
+   - `mitre`: up to 3 short MITRE ATT&CK technique IDs ONLY (e.g. ["T1190", "T1068"]) or []
 
 Return ONLY valid JSON with keys:
 {{"score": int, "topic": str, "summary": str, "why_it_matters": str, "cves": [str], "affected": str, "mitre": [str]}}

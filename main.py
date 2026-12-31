@@ -78,13 +78,23 @@ async def run_cycle(
                 sent_count += 1
                 continue
 
-            webhook_url = settings.webhook_for(item.category)
+            # Smart routing: send CVE / Zero-Day / Exploit news articles directly to #cves
+            route_category = item.category
+            topic_lower = analysis.topic.lower()
+            if item.category == "news" and (
+                analysis.cves
+                or any(k in topic_lower for k in ("cve", "zero-day", "exploit"))
+            ):
+                route_category = "cve"
+
+            webhook_url = settings.webhook_for(route_category)
             ok = await send_discord_notification(
                 client,
                 webhook_url,
                 item,
                 analysis,
                 ping_on_critical=settings.ping_on_critical,
+                route_category=route_category,
             )
             if ok:
                 store.mark_seen(item.item_key, item.title, item.source_name, item.category, item.content)
