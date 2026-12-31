@@ -138,31 +138,49 @@ Return ONLY valid JSON with keys:
         )
 
     def _call_groq_json(self, prompt: str) -> str:
-        for attempt in range(4):
-            resp = httpx.post(
-                "https://api.groq.com/openai/v1/chat/completions",
-                headers={
-                    "Authorization": f"Bearer {self.groq_api_key}",
-                    "Content-Type": "application/json",
-                },
-                json={
-                    "model": self.groq_model,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "response_format": {"type": "json_object"},
-                    "temperature": 0.2,
-                },
-                timeout=35.0,
-            )
-            if resp.status_code == 429 and attempt < 3:
-                retry_after = float(resp.headers.get("retry-after", 4.0 * (attempt + 1)))
-                logger.info("Groq rate limited; waiting %.1fs before retry...", retry_after)
-                time.sleep(min(retry_after, 20.0))
-                continue
-            resp.raise_for_status()
-            raw_text = resp.json()["choices"][0]["message"]["content"]
-            time.sleep(1.0)
-            return raw_text
-        raise RuntimeError("Groq rate limit persisted after retries")
+        fallback_models = [self.groq_model, "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]
+        models_to_try = list(dict.fromkeys(m for m in fallback_models if m))
+
+        last_err: Exception | None = None
+        for model_name in models_to_try:
+            for attempt in range(3):
+                resp = httpx.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {self.groq_api_key}",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model_name,
+                        "messages": [{"role": "user", "content": prompt}],
+                        "response_format": {"type": "json_object"},
+                        "temperature": 0.2,
+                    },
+                    timeout=35.0,
+                )
+                if resp.status_code == 429:
+                    retry_after = float(resp.headers.get("retry-after", 4.0 * (attempt + 1)))
+                    if retry_after > 30.0:
+                        logger.info(
+                            "Groq daily limit hit on %s (retry-after %.0fs); switching to fallback model...",
+                            model_name,
+                            retry_after,
+                        )
+                        last_err = RuntimeError(f"429 daily limit on {model_name}")
+                        break
+                    if attempt < 2:
+                        logger.info("Groq RPM limit on %s; waiting %.1fs...", model_name, retry_after)
+                        time.sleep(min(retry_after, 15.0))
+                        continue
+                if resp.status_code == 404:
+                    last_err = RuntimeError(f"Model {model_name} not found")
+                    break
+                resp.raise_for_status()
+                raw_text = resp.json()["choices"][0]["message"]["content"]
+                time.sleep(1.0)
+                return raw_text
+
+        raise last_err or RuntimeError("Groq rate limit persisted across all fallback models")
 
     def _groq_analyze(self, item: FeedItem, content: str) -> AnalysisResult:
         raw_text = self._call_groq_json(self._build_prompt(item, content))
